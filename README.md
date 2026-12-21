@@ -11,7 +11,7 @@ A single-page milling speeds, feeds and cutting-load calculator for side milling
 - To-scale top view and cross-section showing stepover (aₑ) and depth of cut (aₚ)
 - Spindle load gauge with warnings for rpm limits, power limits, tool deflection and rubbing chips
 - Exact instantaneous cutting force over one revolution (closed-form integral along the helix), with peak force, force slope (N/° and N/ms) and ripple
-- **Optimize:** picks stepover, depth, feed per tooth and spindle speed for the highest removal rate inside your limits (peak force, force slope, tool deflection, feed, power, chip thickness, cutting speed, depth). Leave the chip limits blank to use typical values for the material and tool diameter. Lock stepover or depth to keep it fixed. Limits save as named profiles.
+- **Optimize:** picks stepover, depth, feed per tooth and spindle speed for the highest removal rate inside your limits (peak force, force slope, tool deflection, feed, power, spindle torque, chip thickness with tool runout, cutting speed, depth). Leave the chip limits blank to use typical values for the material and tool diameter. Lock stepover or depth to keep it fixed. Limits save as named profiles.
 - Stepover × depth map of removal rate, with the failing limit labelled and smooth-stepdown depths drawn. Click a cell to use it.
 - Imperial and metric units
 - Saved setups (stored in your browser), plus built-in example cuts

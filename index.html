@@ -281,6 +281,8 @@ sub{ font-size:.72em; }
           <div class="f"><label for="deflMax">Max deflection</label><div class="numbox"><input id="deflMax" type="number" step="any" inputmode="decimal"><span data-u="len">in</span></div></div>
           <div class="f"><label for="vcMin">Min cutting speed</label><div class="numbox"><input id="vcMin" type="number" step="any" inputmode="decimal"><span data-u="vc">ft/min</span></div></div>
           <div class="f"><label for="vcMax">Max cutting speed</label><div class="numbox"><input id="vcMax" type="number" step="any" inputmode="decimal"><span data-u="vc">ft/min</span></div></div>
+          <div class="f"><label for="Tmax" title="Motor torque the spindle can deliver. A VFD spindle holds constant torque up to its rated speed.">Max spindle torque</label><div class="numbox"><input id="Tmax" type="number" step="any" inputmode="decimal"><span data-u="tq">in·lbf</span></div></div>
+          <div class="f"><label for="tir" title="Total indicator reading at the tool. One tooth cuts this much more and one this much less, so the chip limits hold for both.">Tool runout (TIR)</label><div class="numbox"><input id="tir" type="number" step="any" inputmode="decimal"><span data-u="len">in</span></div></div>
           <label class="check f wide"><input type="checkbox" id="usePow">Also limit spindle power (uses “Your machine”)</label>
         </div>
         <div class="optrow">
@@ -386,7 +388,8 @@ Object.assign(C, { force:4.44822, slope:4.44822, feed:25.4 });
 Object.assign(OUT, { slope:0.224809, slopems:0.224809 });
 Object.assign(LABELS.imp, { slope:"lbf/°", slopems:"lbf/ms" });
 Object.assign(LABELS.met, { slope:"N/°", slopems:"N/ms" });
-const LCONV = { Fmax:"force", slopeMax:"slope", vfmax:"feed", apmax:"len", hexMax:"len", hmMin:"len", deflMax:"len", vcMin:"vc", vcMax:"vc" };
+const LCONV = { Fmax:"force", slopeMax:"slope", vfmax:"feed", apmax:"len", hexMax:"len", hmMin:"len", deflMax:"len", vcMin:"vc", vcMax:"vc", Tmax:"tq", tir:"len" };
+C.tq = 1/OUT.tq;                                        // in·lbf -> N·m
 const LFIELDS = Object.keys(LCONV);
 const LIMIT_DEFAULTS = { Fmax:30, slopeMax:2.5 };       // metric; the quick path is force + slope. Chip limits default to the material table.
 const CONVERT = Object.assign({ D:"len", so:"len", ae:"len", ap:"len", fz:"fz", vc:"vc", pmax:"pow" }, LCONV);
@@ -826,7 +829,7 @@ function runOptimize(){
   if(![p.D, p.kc1, p.mc].every(v => isFinite(v) && v > 0)){ setOstat("Set the tool diameter, kc1 and mc first.", "err"); return; }
   const Lm = effLimits(p);
   const limits = { nmax:p.nmax, Fmax:Lm.Fmax, slopeMax:Lm.slopeMax, vfmax:Lm.vfmax, hexMax:Lm.hexMax,
-    hmMin:Lm.hmMin ?? 0, vcMin:Lm.vcMin, vcMax:Lm.vcMax };
+    hmMin:Lm.hmMin ?? 0, vcMin:Lm.vcMin, vcMax:Lm.vcMax, Tmax:Lm.Tmax, tir:Lm.tir, eta:p.eta };
   if($("usePow").checked){ limits.Pmax = metric ? p.pmax : p.pmax*C.pow; limits.eta = p.eta; }
   const opts = { apMax:Lm.apmax };
   if($("lockAe").checked) opts.aeLock = p.ae;
