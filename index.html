@@ -328,6 +328,27 @@ sub{ font-size:.72em; }
         </div>
       </section>
 
+      <section class="panel" aria-labelledby="h-ramp">
+        <h2 id="h-ramp">Helical ramp or bore</h2>
+        <p class="sub">The gentlest ramp that still cuts a real chip, for this tool, material and limits. Grey values are automatic. For a bore, enter hole Ø minus tool Ø.</p>
+        <div class="fields">
+          <div class="f"><label for="rampDia">Helix diameter</label><div class="numbox"><input id="rampDia" type="number" step="any" inputmode="decimal"><span data-u="len">in</span></div></div>
+          <div class="f"><label for="rampAngle">Ramp angle (°)</label><div class="numbox"><input id="rampAngle" type="number" step="0.1" inputmode="decimal"></div></div>
+          <div class="f"><label for="rampVc">Max ramp speed</label><div class="numbox"><input id="rampVc" type="number" step="any" inputmode="decimal"><span data-u="vc">ft/min</span></div></div>
+        </div>
+        <div class="res" style="margin-top:16px">
+          <div class="r"><div class="l">Ramp feed</div><div class="v"><span id="r_vf">–</span><small data-u="feed">in/min</small></div></div>
+          <div class="r"><div class="l">Spindle speed</div><div class="v"><span id="r_n">–</span><small>rpm</small></div></div>
+          <div class="r"><div class="l">Goes down</div><div class="v"><span id="r_down">–</span><small data-u="feed">in/min</small></div></div>
+          <div class="r"><div class="l">Depth per turn</div><div class="v"><span id="r_lap">–</span><small data-u="len">in</small></div></div>
+          <div class="r"><div class="l">Peak side force</div><div class="v"><span id="r_side">–</span><small data-u="force">lbf</small></div></div>
+          <div class="r"><div class="l">Force along spindle</div><div class="v"><span id="r_push">–</span><small data-u="force">lbf</small></div></div>
+          <div class="r"><div class="l">Motor power</div><div class="v"><span id="r_pow">–</span><small data-u="pow">HP</small></div></div>
+          <div class="r"><div class="l">Spindle torque</div><div class="v"><span id="r_tq">–</span><small data-u="tq">in·lbf</small></div></div>
+        </div>
+        <div class="warns" id="rwarns"></div>
+      </section>
+
       <section class="panel" aria-labelledby="h-force">
         <h2 id="h-force">Force through one revolution</h2>
         <p class="sub">Peak <span id="o_peak">–</span> <span data-u="force">lbf</span>. Smoother curves mean less chatter-prone cuts. The dashed line is your force limit; the dot marks the steepest rise.</p>
@@ -351,7 +372,8 @@ sub{ font-size:.72em; }
 
   <footer>
     <p>Spindle speed, feed, removal rate, k<sub>c</sub>, power and torque follow Sandvik Coromant’s milling formulas. Average chip thickness uses the exact side-milling form, which matches Sandvik’s approximation at light stepovers. Deflection (cantilever with an equivalent diameter of 0.8 × D, at the peak force) and the force curve are estimates. Blank chip limits use typical values for the material and tool diameter.</p>
-    <p>Wrought aluminium k<sub>c1</sub> is calibrated to Sandvik CoroPlus ToolGuide (6061, 88 HB: 6 mm 4-flute, a<sub>e</sub> 1.67, a<sub>p</sub> 15, 24,000 rpm → 1.82 kW). Cast aluminium is scaled by the same factor. Other materials use reference values that have not been checked against Sandvik.</p>
+    <p>Wrought aluminium k<sub>c1</sub> is 480, from loads measured on a 1.5 kW LemonTart mill in 6061: clearing cuts took 1.3 to 1.75 times the force that Sandvik’s calculator predicts (k<sub>c1</sub> 295, kept in the “Sandvik check” example). Other materials use reference values that haven’t been checked. For your own machine, type a measured k<sub>c1</sub>.</p>
+    <p>Ramps and bores use the same solver as the djr_cutoptimizer Fusion add-in: a full-width slot one turn deep, plus the end teeth’s share of the power, at the slowest feed that keeps a real chip and inside 75% of your force, torque and power limits. Ramp power still reads about 1.1 to 1.5 times low against three logged helixes.</p>
     <p>The force curve is the exact integral of the tangential chip load along a helical flute. Force slope is the steepest rise in force per degree of rotation; it doesn’t depend on rpm. Near a whole multiple of the flute pitch, slope is taken as the worst within ±0.05 mm of depth, because the cancellation there only works just below the pitch. The optimizer uses nominal engagement, and adaptive toolpaths go above it in corners, so leave margin on the force limit. Forces are tangential only; the resultant is typically 1.1–1.3× higher.</p>
     <p>Planning values only. Verify against your tooling and setup.</p>
   </footer>
@@ -359,8 +381,9 @@ sub{ font-size:.72em; }
 <div class="tip" id="tip" role="tooltip"></div>
 
 <script src="optimizer.js"></script>
+<script src="ramp.js"></script>
 <script>
-/* [kc1 (N/mm²), mc, hexD, hmMin]. Chip limits are for solid carbide end mills (same table as the
+/* [kc1 (N/mm²), mc, hexD, hmMin, max ramp speed (m/min)]. Keep in step with the add-in's table. Chip limits are for solid carbide end mills (same table as the
    djr_cutoptimizer Fusion add-in):
      hexD  = max chip thickness as a fraction of tool diameter. Aluminium 0.008·D matches the common
              chip-load chart (0.001" per tooth at 1/8" up to 0.004" at 1/2"); harder materials scale down.
@@ -368,13 +391,13 @@ sub{ font-size:.72em; }
    Typical starting values, not a standard: check your tool maker's chart. A value typed in
    Max chip / Min chip overrides them. Custom has no chip data. */
 const MATERIALS = {
-  "Aluminium (wrought)":[295,0.25,0.008,0.005], "Aluminium (cast)":[345,0.25,0.007,0.005], "Brass / bronze":[550,0.25,0.006,0.005],
+  "Aluminium (wrought)":[480,0.25,0.008,0.005,244], "Aluminium (cast)":[345,0.25,0.007,0.005,244], "Brass / bronze":[550,0.25,0.006,0.005],
   "Copper":[900,0.25,0.005,0.008], "Grey cast iron (<200 HB)":[1020,0.25,0.006,0.010], "Nodular cast iron":[1350,0.25,0.005,0.010],
   "Structural steel":[1780,0.21,0.005,0.010], "Carbon steel":[2000,0.21,0.005,0.010], "Alloy steel":[2260,0.20,0.004,0.010],
   "Tool steel (hardened)":[2900,0.20,0.0025,0.010], "Stainless (austenitic)":[2000,0.21,0.004,0.015], "Stainless (martensitic)":[2400,0.21,0.004,0.012],
   "Titanium alloy":[1500,0.25,0.003,0.012], "Nickel superalloy":[2650,0.25,0.003,0.015], "Plastic":[180,0.22,0.010,0.020], "Custom":[700,0.25]
 };
-const DEFAULTS = { metric:false, mat:"Aluminium (wrought)", kc1:295, mc:0.25, D:0.25, z:2, helix:30, rake:0, kappa:90,
+const DEFAULTS = { metric:false, mat:"Aluminium (wrought)", kc1:480, mc:0.25, D:0.25, z:2, helix:30, rake:0, kappa:90,
   so:1.25, E:600, eta:0.85, ae:0.05, ap:0.1, fz:0.001, vc:1000, pmax:2.95, nmax:24000 };
 const KEY = "milling-calc-v2";
 
@@ -392,7 +415,8 @@ const LCONV = { Fmax:"force", slopeMax:"slope", vfmax:"feed", apmax:"len", hexMa
 C.tq = 1/OUT.tq;                                        // in·lbf -> N·m
 const LFIELDS = Object.keys(LCONV);
 const LIMIT_DEFAULTS = { Fmax:30, slopeMax:2.5 };       // metric; the quick path is force + slope. Chip limits default to the material table.
-const CONVERT = Object.assign({ D:"len", so:"len", ae:"len", ap:"len", fz:"fz", vc:"vc", pmax:"pow" }, LCONV);
+const RFIELDS = ["rampDia","rampAngle","rampVc"];                       // blank = automatic
+const CONVERT = Object.assign({ rampDia:"len", rampVc:"vc", D:"len", so:"len", ae:"len", ap:"len", fz:"fz", vc:"vc", pmax:"pow" }, LCONV);
 const FIELDS = ["kc1","mc","D","z","helix","rake","kappa","so","E","eta","ae","ap","fz","vc","pmax","nmax"];
 const CHECKS = ["lockAe","lockAp","usePow"];
 const FORCE_STEP = 0.1;                                                 // degrees per force-curve sample
@@ -408,7 +432,7 @@ function save(){
   try{
     const s = { metric, mat:$("mat").value };
     FIELDS.forEach(f => s[f] = $(f).value);
-    LFIELDS.forEach(f => s[f] = $(f).value);
+    LFIELDS.concat(RFIELDS).forEach(f => s[f] = $(f).value);
     CHECKS.forEach(f => s[f] = $(f).checked);
     localStorage.setItem(KEY, JSON.stringify(s));
   }catch(e){}
@@ -830,7 +854,7 @@ function runOptimize(){
   const Lm = effLimits(p);
   const limits = { nmax:p.nmax, Fmax:Lm.Fmax, slopeMax:Lm.slopeMax, vfmax:Lm.vfmax, hexMax:Lm.hexMax,
     hmMin:Lm.hmMin ?? 0, vcMin:Lm.vcMin, vcMax:Lm.vcMax, Tmax:Lm.Tmax, tir:Lm.tir, eta:p.eta };
-  if($("usePow").checked){ limits.Pmax = metric ? p.pmax : p.pmax*C.pow; limits.eta = p.eta; }
+  if($("usePow").checked){ limits.Pmax = p.pmax; limits.eta = p.eta; }
   const opts = { apMax:Lm.apmax };
   if($("lockAe").checked) opts.aeLock = p.ae;
   if($("lockAp").checked) opts.apLock = p.ap;
@@ -991,9 +1015,56 @@ function render(){
   else { const d = document.createElement("div"); d.className = "ok"; d.textContent = "This cut is within your machine’s limits."; $("warns").appendChild(d); }
 
   renderChipAuto(p);
+  renderRamp(p);
   drawViz(p, r);
   drawGraph(r.forces, r.Fpeak, Lm.Fmax, r.straight ? -1 : r.slopeAt);
   drawMap();
+}
+
+/* ---------- helical ramp (ramp.js, the add-in's solver and rules) ---------- */
+function rampFor(p){
+  const D = p.D, t = toolOf(p), e = effLimits(p), M = MATERIALS[$("mat").value] || [];
+  const own = id => { const v = num(id); return isFinite(v) && v >= 0 && $(id).value !== "" ? (metric || !CONVERT[id] ? v : v*C[CONVERT[id]]) : undefined; };
+  const auto = { dia: RampPlan.helixFor(D, 0).dia, angle: RampPlan.HELIX_ANGLE, vc: M[4] || 0 };
+  const dia = own("rampDia") || auto.dia, angle = own("rampAngle") || auto.angle, vc = own("rampVc") ?? auto.vc;
+  if(!(angle < 45)) return { auto, skip:"Use a ramp angle under 45°." };
+  if(!(p.nmax > 0) && !(vc > 0)) return { auto, skip:"Set the max spindle speed." };
+  const share = v => v > 0 ? v*RampPlan.LOAD_FRAC : undefined;
+  const Lo = { nmax: Math.min(p.nmax > 0 ? p.nmax : Infinity, Math.floor(RampPlan.rpmForSpeed(vc, D))), slopeMax:e.slopeMax, vfmax:e.vfmax,
+    vcMin:e.vcMin, vcMax:e.vcMax, hexMax:e.hexMax, tir:e.tir, eta:p.eta, Fmax:share(e.Fmax), Tmax:share(e.Tmax), Pmax: $("usePow").checked ? share(p.pmax) : undefined };
+  let chip = RampPlan.minRampChip(e.hexMax), tight = false;
+  if(e.tir > 0 && e.hexMax - 2*e.tir < chip && e.hexMax - 2*e.tir > 0){ chip = e.hexMax - 2*e.tir; tight = true; }
+  Lo.hmMinBase = e.hmMin || 0; Lo.rampChip0 = chip || 0;
+  Lo.hmMin = Math.max(Lo.hmMinBase, Lo.rampChip0*CutOpt.hmPerFz(D, D));
+  const tries = own("rampDia") ? [dia] : RampPlan.helixSteps(D, 0);
+  let r, first;
+  for(const d of tries){ r = RampPlan.rampAt(CutOpt, t, Lo, [d], angle, true, FORCE_STEP); if(r && !r.skip) break; first = first || r; }
+  if(!r || r.skip){
+    const why = String((first || {}).skip || "nothing fits these limits"), lim = (why.match(/the (.+?) limit forces/) || [])[1];
+    return { auto, skip: lim ? `No ramp fits: the ${lim === "cutting force" && e.deflBinds ? "deflection" : lim} limit is too low for this helix. Use a narrower helix, a smaller angle, or raise the limit.` : `No ramp fits: ${why}` };
+  }
+  const fz = RampPlan.rampFz(r.vf, r.edge.n, t.z), h = RampPlan.endChip(fz, angle);
+  return Object.assign(r, { auto, angle, tight, narrowed: r.dia < dia - 0.011, fz, n: r.edge.n, down: RampPlan.descent(r.vf, angle),
+    push: RampPlan.endPush(D, t.z, h, t.kc1, t.mc), shape: RampPlan.holeShape(D, r.dia) });
+}
+function renderRamp(p){
+  const m = k => metric ? 1 : OUT[k], L = metric ? LABELS.met : LABELS.imp, r = rampFor(p), ok = !r.skip;
+  $("rampDia").placeholder = fsig(r.auto.dia*m("len"), 3); $("rampAngle").placeholder = r.auto.angle;
+  $("rampVc").placeholder = r.auto.vc ? fmt(metric ? r.auto.vc : r.auto.vc/C.vc, 0) : "no cap";
+  const put = (id, v, s) => $(id).textContent = ok ? fsig(v, s || 3) : "–";
+  $("r_n").textContent = ok ? fmt(r.n, 0) : "–";
+  put("r_vf", r.vf*m("feed"), 4); put("r_down", r.down*m("feed")); put("r_lap", r.pitch*m("len")); put("r_push", r.push*m("force"), 2);
+  put("r_side", ok && r.edge.peak*m("force")); put("r_pow", ok && r.edge.Pc/p.eta*m("pow")); put("r_tq", ok && r.edge.Mc/p.eta*m("tq"));
+  const w = [];
+  if(!ok) w.push(r.skip);
+  else {
+    if(r.narrowed) w.push(`Helix narrowed to ${fsig(r.dia*m("len"), 3)} ${L.len} to fit your limits.`);
+    if(r.shape !== "open") w.push("This helix is wider than the tool and leaves a post in the middle. The tool cuts a trench its own width, and chips pack in it.");
+    if(r.angle > RampPlan.HELIX_ANGLE + 1e-9) w.push(`Steeper than the ${RampPlan.HELIX_ANGLE}° the add-in uses.`);
+    if(r.tight) w.push("Runout puts the thinnest tooth under the min ramp chip.");
+  }
+  $("rwarns").innerHTML = "";
+  w.forEach(x => { const d = document.createElement("div"); d.className = "warn"; d.textContent = x; $("rwarns").appendChild(d); });
 }
 
 /* ---------- wiring ---------- */
@@ -1007,9 +1078,9 @@ function buildTeeth(){
 }
 /* ---------- saved setups ---------- */
 const EXAMPLES = [
-  { name:"Sandvik check: 6 mm 4-flute HSM, 6061", s:{ metric:true, mat:"Aluminium (wrought)", kc1:295, mc:0.25, D:6, z:4, helix:35, rake:0, kappa:90,
+  { name:"Sandvik check: 6 mm 4-flute HSM, 6061", s:{ metric:true, mat:"Custom", kc1:295, mc:0.25, D:6, z:4, helix:35, rake:0, kappa:90,
       so:18, E:600, eta:0.85, ae:1.67, ap:15, fz:0.0654, vc:452.39, pmax:2.2, nmax:24000 } },
-  { name:"3/8\" 3-flute HSM, 6061", s:{ metric:true, mat:"Aluminium (wrought)", kc1:295, mc:0.25, D:9.525, z:3, helix:45, rake:0, kappa:90,
+  { name:"3/8\" 3-flute HSM, 6061", s:{ metric:true, mat:"Aluminium (wrought)", kc1:480, mc:0.25, D:9.525, z:3, helix:45, rake:0, kappa:90,
       so:31.75, E:600, eta:0.85, ae:0.5, ap:10, fz:0.06, vc:612, pmax:2.2, nmax:24000 } }
 ];
 const PKEY = "milling-calc-presets";
@@ -1023,6 +1094,8 @@ function applySettings(src){
   setLimitsMetric(keepLimits);
   $("mat").value = MATERIALS[s.mat] ? s.mat : "Custom";
   FIELDS.forEach(f => $(f).value = s[f]);
+  /* A setup saved with a named material gets that material's current values. */
+  if($("mat").value !== "Custom"){ $("kc1").value = MATERIALS[$("mat").value][0]; $("mc").value = MATERIALS[$("mat").value][1]; }
   markTeeth(); setUnitLabels(); syncSliders(); render(); save();
 }
 function setStat(t){ $("pstat").textContent = t; }
@@ -1157,6 +1230,7 @@ function init(){
     if(v === undefined){ const d = LIMIT_DEFAULTS[f]; v = d === undefined ? "" : sig(metric ? d : d/C[LCONV[f]]); }
     $(f).value = v;
   });
+  RFIELDS.forEach(f => $(f).value = s[f] === undefined ? "" : s[f]);
   CHECKS.forEach(f => $(f).checked = !!s[f]);
   buildTeeth(); markTeeth(); setUnitLabels(); syncSliders();
 
@@ -1180,7 +1254,7 @@ function init(){
   ["ae","ap","fz","vc"].forEach(k => $(k+"_r").addEventListener("input", e => { $(k).value = sig(e.target.value); render(); save(); }));
   $("uImp").addEventListener("click", () => setUnits(false));
   $("uMet").addEventListener("click", () => setUnits(true));
-  LFIELDS.forEach(f => $(f).addEventListener("input", () => { render(); save(); }));
+  LFIELDS.concat(RFIELDS).forEach(f => $(f).addEventListener("input", () => { render(); save(); }));
   CHECKS.forEach(f => $(f).addEventListener("change", () => { render(); save(); }));
   $("opt").addEventListener("click", runOptimize);
   $("graph").addEventListener("mousemove", graphHover);
